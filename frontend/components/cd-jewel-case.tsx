@@ -3,7 +3,6 @@
 import { motion } from "framer-motion";
 import { Disc3, Play } from "lucide-react";
 import { CD } from "@/lib/api";
-import { cn } from "@/lib/utils";
 
 interface CDJewelCaseProps {
   cd: CD;

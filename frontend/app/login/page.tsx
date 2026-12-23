@@ -1,21 +1,35 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { Disc3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { getToken } from "@/lib/session";
 
+function subscribeToSearch() {
+  return () => {};
+}
+
+function getSignInError() {
+  return new URLSearchParams(window.location.search).get("error")
+    ? "Google sign-in did not finish. Try again."
+    : "";
+}
+
+function getServerSignInError() {
+  return "";
+}
+
 export default function LoginPage() {
   const router = useRouter();
-  const [error, setError] = useState("");
+  const error = useSyncExternalStore(
+    subscribeToSearch,
+    getSignInError,
+    getServerSignInError,
+  );
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("error")) {
-      setError("Google sign-in did not finish. Try again.");
-    }
     if (getToken()) router.replace("/");
   }, [router]);
 

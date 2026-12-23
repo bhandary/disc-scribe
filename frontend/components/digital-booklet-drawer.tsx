@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, type Dispatch, type SetStateAction } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, Loader2, ExternalLink, RefreshCw, Disc3 } from "lucide-react";
 import { CD, api } from "@/lib/api";
@@ -20,13 +20,96 @@ interface EnrichmentState {
   sources: Array<{ title: string; url: string }>;
 }
 
-export function DigitalBookletDrawer({ cd, isOpen, onClose }: DigitalBookletDrawerProps) {
-  const [enrichmentState, setEnrichmentState] = useState<EnrichmentState>({
-    status: "idle",
-    message: "",
-    content: "",
-    sources: [],
+const idleEnrichmentState: EnrichmentState = {
+  status: "idle",
+  message: "",
+  content: "",
+  sources: [],
+};
+
+function readField(data: unknown, key: string): unknown {
+  if (typeof data !== "object" || data === null) return undefined;
+  return (data as Record<string, unknown>)[key];
+}
+
+function readString(data: unknown, key: string): string | undefined {
+  const value = readField(data, key);
+  return typeof value === "string" ? value : undefined;
+}
+
+function readSources(data: unknown): Array<{ title: string; url: string }> {
+  const value = readField(data, "sources");
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is { title: string; url: string } => {
+    if (typeof item !== "object" || item === null) return false;
+    const source = item as Record<string, unknown>;
+    return typeof source.title === "string" && typeof source.url === "string";
   });
+}
+
+function cachedEnrichmentState(cd: CD): EnrichmentState {
+  return {
+    status: "complete",
+    message: "Cached liner notes",
+    content: cd.ai_summary || "",
+    sources: cd.ai_sources || [],
+  };
+}
+
+function applyEnrichmentEvent(
+  event: string,
+  data: unknown,
+  setEnrichmentState: Dispatch<SetStateAction<EnrichmentState>>,
+) {
+  if (event === "plan") {
+    const status = readField(data, "status");
+    const queries = readField(data, "queries");
+    setEnrichmentState((prev) => ({
+      ...prev,
+      status: "planning",
+      message:
+        (typeof status === "string" && status) ||
+        `Planning: ${Array.isArray(queries) ? queries.join(", ") : queries}`,
+    }));
+  } else if (event === "tool_call") {
+    setEnrichmentState((prev) => ({
+      ...prev,
+      status: "searching",
+      message: `Searching: ${readField(data, "query")}`,
+    }));
+  } else if (event === "token") {
+    const content = readField(data, "content");
+    setEnrichmentState((prev) => ({
+      ...prev,
+      status: "synthesizing",
+      message: "Generating Digital Liner Notes...",
+      content: prev.content + (typeof content === "string" ? content : ""),
+    }));
+  } else if (event === "complete") {
+    setEnrichmentState({
+      status: "complete",
+      message: "Enrichment complete!",
+      content: readString(data, "summary") || "",
+      sources: readSources(data),
+    });
+  } else if (event === "error") {
+    setEnrichmentState((prev) => ({
+      ...prev,
+      status: "error",
+      message: readString(data, "message") || "Enrichment failed",
+    }));
+  }
+}
+
+export function DigitalBookletDrawer({ cd, isOpen, onClose }: DigitalBookletDrawerProps) {
+  const [enrichmentState, setEnrichmentState] = useState<EnrichmentState>(idleEnrichmentState);
+  const sessionKey = isOpen && cd ? cd.id : "";
+  const [activeSessionKey, setActiveSessionKey] = useState(sessionKey);
+
+  if (sessionKey !== activeSessionKey) {
+    setActiveSessionKey(sessionKey);
+    setEnrichmentState(idleEnrichmentState);
+  }
 
   const streamAbort = useRef<AbortController | null>(null);
 
@@ -41,43 +124,11 @@ export function DigitalBookletDrawer({ cd, isOpen, onClose }: DigitalBookletDraw
       sources: [],
     });
 
-    const onEvent = (event: string, data: any) => {
-      if (event === "plan") {
-        setEnrichmentState((prev) => ({
-          ...prev,
-          status: "planning",
-          message: data.status || `Planning: ${data.queries?.join(", ")}`,
-        }));
-      } else if (event === "tool_call") {
-        setEnrichmentState((prev) => ({
-          ...prev,
-          status: "searching",
-          message: `Searching: ${data.query}`,
-        }));
-      } else if (event === "token") {
-        setEnrichmentState((prev) => ({
-          ...prev,
-          status: "synthesizing",
-          message: "Generating Digital Liner Notes...",
-          content: prev.content + data.content,
-        }));
-      } else if (event === "complete") {
-        setEnrichmentState({
-          status: "complete",
-          message: "Enrichment complete!",
-          content: data.summary,
-          sources: data.sources || [],
-        });
-      } else if (event === "error") {
-        setEnrichmentState((prev) => ({
-          ...prev,
-          status: "error",
-          message: data.message || "Enrichment failed",
-        }));
-      }
-    };
-
-    api.streamEnrichment(cdId, onEvent, controller.signal).catch((error: Error) => {
+    api.streamEnrichment(
+      cdId,
+      (event, data) => applyEnrichmentEvent(event, data, setEnrichmentState),
+      controller.signal,
+    ).catch((error: Error) => {
       if (controller.signal.aborted) return;
       setEnrichmentState((prev) => ({
         ...prev,
@@ -88,22 +139,43 @@ export function DigitalBookletDrawer({ cd, isOpen, onClose }: DigitalBookletDraw
   };
 
   useEffect(() => {
-    if (cd && isOpen) {
-      if (cd.ai_summary) {
-        setEnrichmentState({
-          status: "complete",
-          message: "Cached liner notes",
-          content: cd.ai_summary,
-          sources: cd.ai_sources || [],
-        });
-      } else {
-        startEnrichment(cd.id);
-      }
+    if (!cd || !isOpen || cd.ai_summary) {
+      return () => streamAbort.current?.abort();
     }
+
+    streamAbort.current?.abort();
+    const controller = new AbortController();
+    streamAbort.current = controller;
+
+    api.streamEnrichment(
+      cd.id,
+      (event, data) => applyEnrichmentEvent(event, data, setEnrichmentState),
+      controller.signal,
+    ).catch((error: Error) => {
+      if (controller.signal.aborted) return;
+      setEnrichmentState((prev) => ({
+        ...prev,
+        status: "error",
+        message: error.message || "Connection error",
+      }));
+    });
+
     return () => streamAbort.current?.abort();
   }, [cd, isOpen]);
 
   if (!cd) return null;
+
+  const displayState =
+    enrichmentState.status === "idle" && isOpen
+      ? cd.ai_summary
+        ? cachedEnrichmentState(cd)
+        : {
+            status: "planning" as const,
+            message: "Initializing Deep Agent...",
+            content: "",
+            sources: [],
+          }
+      : enrichmentState;
 
   return (
     <AnimatePresence>
@@ -117,7 +189,7 @@ export function DigitalBookletDrawer({ cd, isOpen, onClose }: DigitalBookletDraw
             onClick={onClose}
             className="fixed inset-0 bg-black/60 backdrop-blur-sm z-40"
           />
-          
+
           {/* Drawer */}
           <motion.div
             initial={{ x: "100%" }}
@@ -155,10 +227,10 @@ export function DigitalBookletDrawer({ cd, isOpen, onClose }: DigitalBookletDraw
               </div>
 
               {/* Activity Stepper */}
-              {enrichmentState.status !== "complete" && enrichmentState.status !== "idle" && (
+              {displayState.status !== "complete" && displayState.status !== "idle" && (
                 <div className="glass border border-white/10 rounded-lg p-4">
                   <div className="flex items-center gap-3">
-                    {enrichmentState.status === "error" ? (
+                    {displayState.status === "error" ? (
                       <div className="w-8 h-8 rounded-full bg-red-500/20 flex items-center justify-center">
                         <X className="w-4 h-4 text-red-500" />
                       </div>
@@ -167,32 +239,32 @@ export function DigitalBookletDrawer({ cd, isOpen, onClose }: DigitalBookletDraw
                     )}
                     <div>
                       <p className="font-medium">
-                        {enrichmentState.status === "planning" && "Planning research..."}
-                        {enrichmentState.status === "searching" && "Searching knowledge base..."}
-                        {enrichmentState.status === "synthesizing" && "Synthesizing insights..."}
-                        {enrichmentState.status === "error" && "Enrichment failed"}
+                        {displayState.status === "planning" && "Planning research..."}
+                        {displayState.status === "searching" && "Searching knowledge base..."}
+                        {displayState.status === "synthesizing" && "Synthesizing insights..."}
+                        {displayState.status === "error" && "Enrichment failed"}
                       </p>
-                      <p className="text-sm text-muted-foreground">{enrichmentState.message}</p>
+                      <p className="text-sm text-muted-foreground">{displayState.message}</p>
                     </div>
                   </div>
                 </div>
               )}
 
               {/* Content */}
-              {enrichmentState.content && (
+              {displayState.content && (
                 <div className="prose prose-invert prose-amber max-w-none">
-                  <ReactMarkdown>{enrichmentState.content}</ReactMarkdown>
+                  <ReactMarkdown>{displayState.content}</ReactMarkdown>
                 </div>
               )}
 
               {/* Sources */}
-              {enrichmentState.sources.length > 0 && (
+              {displayState.sources.length > 0 && (
                 <div className="space-y-2">
                   <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">
                     Verified Sources
                   </h3>
                   <div className="flex flex-wrap gap-2">
-                    {enrichmentState.sources.map((source, idx) => (
+                    {displayState.sources.map((source, idx) => (
                       <a
                         key={idx}
                         href={source.url}
@@ -209,7 +281,7 @@ export function DigitalBookletDrawer({ cd, isOpen, onClose }: DigitalBookletDraw
               )}
 
               {/* Regenerate button */}
-              {enrichmentState.status === "complete" && (
+              {displayState.status === "complete" && (
                 <Button
                   onClick={() => startEnrichment(cd.id)}
                   variant="secondary"

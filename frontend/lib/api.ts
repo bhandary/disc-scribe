@@ -84,11 +84,6 @@ export const api = {
     return readJson(response);
   },
 
-  async getCD(id: string): Promise<CD> {
-    const response = await fetch(`${API_URL}/api/cds/${id}`, { headers: authHeaders() });
-    return readJson(response);
-  },
-
   async uploadCSV(file: File): Promise<{
     inserted: number;
     updated: number;
