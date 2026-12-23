@@ -9,6 +9,8 @@ FROM base AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
+# public/ may be absent from git; keep the directory so the runner COPY succeeds.
+RUN mkdir -p /app/public
 # Next inlines NEXT_PUBLIC_* during `npm run build`. Railway supplies
 # service variables as build args only when the Dockerfile declares them.
 ARG NEXT_PUBLIC_API_URL
