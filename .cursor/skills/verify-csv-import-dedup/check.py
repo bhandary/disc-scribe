@@ -407,20 +407,20 @@ def _pg_insert_sites(repo: Path) -> list[str]:
 
 def analyze(repo: Path) -> Anchors:
     anchors = Anchors()
-    cds_path = repo / "backend/app/api/routes/cds.py"
+    csv_import_path = repo / "backend/app/services/csv_import.py"
     mig_path = repo / "backend/alembic/versions/001_initial_schema.py"
     db_path = repo / "backend/app/core/database.py"
-    for path in (cds_path, mig_path, db_path):
+    for path in (csv_import_path, mig_path, db_path):
         if not path.is_file():
             anchors.gaps.append(f"missing file {path.relative_to(repo)}")
     if anchors.gaps:
         return anchors
 
-    cds_src = cds_path.read_text()
-    cds = ast.parse(cds_src)
-    upload = _find_function(cds, "upload_csv")
+    csv_import_src = csv_import_path.read_text()
+    csv_import = ast.parse(csv_import_src)
+    upload = _find_function(csv_import, "upload_csv")
     if not isinstance(upload, ast.AsyncFunctionDef):
-        anchors.gaps.append("upload_csv is missing from backend/app/api/routes/cds.py")
+        anchors.gaps.append("upload_csv is missing from backend/app/services/csv_import.py")
         return anchors
 
     anchors.album_strip = _album_stripped(upload)
@@ -432,7 +432,7 @@ def analyze(repo: Path) -> Anchors:
             "in opposite orders"
         )
 
-    upsert_fn = _find_function(cds, "_upsert_cd")
+    upsert_fn = _find_function(csv_import, "_upsert_cd")
     conflict_home: ast.AST | None = None
     if (
         isinstance(upsert_fn, ast.AsyncFunctionDef)
@@ -523,7 +523,7 @@ def analyze(repo: Path) -> Anchors:
     for fn in (upload, upsert_fn):
         if fn is None:
             continue
-        segment = ast.get_source_segment(cds_src, fn) or ""
+        segment = ast.get_source_segment(csv_import_src, fn) or ""
         for token, why in (
             ("with_for_update", "SELECT ... FOR UPDATE"),
             ("IntegrityError", "an IntegrityError handler"),
@@ -584,8 +584,8 @@ def analyze(repo: Path) -> Anchors:
 
     sites = _pg_insert_sites(repo)
     allowed = {
-        "backend/app/api/routes/cds.py:_upsert_cd",
-        "backend/app/api/routes/cds.py:upload_csv",
+        "backend/app/services/csv_import.py:_upsert_cd",
+        "backend/app/services/csv_import.py:upload_csv",
     }
     extra = [site for site in sites if site not in allowed]
     if extra:

@@ -23,6 +23,7 @@ from starlette.datastructures import UploadFile
 
 from app.api.routes import cds as cds_routes
 from app.core.database import AsyncSessionLocal, engine
+from app.services import cover_art
 
 
 async def _quiet_cover(_user_id):
@@ -81,7 +82,7 @@ class CsvDedupTests(unittest.IsolatedAsyncioTestCase):
                     """
                 )
             )
-        cds_routes.fetch_missing_cover_art = _quiet_cover
+        cover_art.fetch_missing_cover_art = _quiet_cover
 
     async def asyncTearDown(self):
         await engine.dispose()
