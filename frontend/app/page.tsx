@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Upload, Settings, Disc3, Loader2 } from "lucide-react";
 import { CDJewelCase } from "@/components/cd-jewel-case";
@@ -11,6 +11,26 @@ import { SettingsModal } from "@/components/settings-modal";
 import { Button } from "@/components/ui/button";
 import { api, CD, SessionUser } from "@/lib/api";
 import { clearSession } from "@/lib/session";
+
+function buildSearchParams(
+  searchQuery: string,
+  searchFilter: SearchFilter,
+  page: number,
+): Parameters<typeof api.searchCDs>[0] {
+  const params: Parameters<typeof api.searchCDs>[0] = { page, limit: 20 };
+
+  if (searchQuery) {
+    if (searchFilter === "all") {
+      params.q = searchQuery;
+    } else if (searchFilter === "album") {
+      params.album_name = searchQuery;
+    } else {
+      params[searchFilter] = searchQuery;
+    }
+  }
+
+  return params;
+}
 
 function AccountBadge({ user }: { user: SessionUser }) {
   const [failed, setFailed] = useState(false);
@@ -41,34 +61,12 @@ export default function Home() {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchFilter, setSearchFilter] = useState<SearchFilter>("all");
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
-
-  const loadCDs = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const params: any = { page, limit: 20 };
-      
-      if (searchQuery) {
-        if (searchFilter === "all") {
-          params.q = searchQuery;
-        } else {
-          params[searchFilter === "album" ? "album_name" : searchFilter] = searchQuery;
-        }
-      }
-
-      const response = await api.searchCDs(params);
-      setCDs(response.cds);
-      setTotal(response.total);
-    } catch (error) {
-      console.error("Failed to load CDs:", error);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [searchQuery, searchFilter, page]);
+  const [reloadToken, setReloadToken] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -90,8 +88,24 @@ export default function Home() {
 
   useEffect(() => {
     if (!authReady) return;
-    loadCDs();
-  }, [loadCDs, authReady]);
+    let cancelled = false;
+    api
+      .searchCDs(buildSearchParams(searchQuery, searchFilter, page))
+      .then((response) => {
+        if (cancelled) return;
+        setCDs(response.cds);
+        setTotal(response.total);
+      })
+      .catch((error) => {
+        console.error("Failed to load CDs:", error);
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [searchQuery, searchFilter, page, authReady, reloadToken]);
 
   const signOut = () => {
     clearSession();
@@ -99,6 +113,7 @@ export default function Home() {
   };
 
   const handleSearch = (query: string, filter: SearchFilter) => {
+    setIsLoading(true);
     setSearchQuery(query);
     setSearchFilter(filter);
     setPage(1);
@@ -110,7 +125,8 @@ export default function Home() {
   };
 
   const handleUploadComplete = () => {
-    loadCDs();
+    setIsLoading(true);
+    setReloadToken((token) => token + 1);
   };
 
   if (!authReady || !account) {
@@ -216,7 +232,10 @@ export default function Home() {
           {total > 20 && (
             <div className="flex items-center justify-center gap-2">
               <Button
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                onClick={() => {
+                  setIsLoading(true);
+                  setPage((p) => Math.max(1, p - 1));
+                }}
                 disabled={page === 1}
                 variant="secondary"
                 size="sm"
@@ -227,7 +246,10 @@ export default function Home() {
                 Page {page} of {Math.ceil(total / 20)}
               </span>
               <Button
-                onClick={() => setPage((p) => p + 1)}
+                onClick={() => {
+                  setIsLoading(true);
+                  setPage((p) => p + 1);
+                }}
                 disabled={page >= Math.ceil(total / 20)}
                 variant="secondary"
                 size="sm"

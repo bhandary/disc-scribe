@@ -29,6 +29,20 @@ interface PreviewRow {
   num_discs: number;
 }
 
+interface CsvPreviewSource {
+  artist?: string;
+  Artist?: string;
+  album_name?: string;
+  album?: string;
+  Album?: string;
+  lyricist?: string;
+  Lyricist?: string;
+  genre?: string;
+  Genre?: string;
+  num_discs?: string;
+  discs?: string;
+}
+
 export function CSVUploadModal({ isOpen, onClose, onUploadComplete }: CSVUploadModalProps) {
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<PreviewRow[]>([]);
@@ -46,11 +60,11 @@ export function CSVUploadModal({ isOpen, onClose, onUploadComplete }: CSVUploadM
     setFile(file);
     setUploadResult(null);
 
-    Papa.parse(file, {
+    Papa.parse<CsvPreviewSource>(file, {
       header: true,
       preview: 5,
       complete: (results) => {
-        const rows = results.data as any[];
+        const rows = results.data;
         const previewData: PreviewRow[] = rows
           .filter((row) => row.artist && row.album_name)
           .map((row) => ({

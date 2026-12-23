@@ -2,20 +2,8 @@ from typing import AsyncIterator, Dict, Any, Optional
 from langchain_openai import ChatOpenAI
 from langchain_anthropic import ChatAnthropic
 from langchain_community.tools.tavily_search import TavilySearchResults
-from langchain_core.messages import HumanMessage, AIMessage
-from langchain_core.tools import tool
-from langgraph.graph import StateGraph, END
-from langgraph.prebuilt import ToolNode
-from typing_extensions import TypedDict
+from langchain_core.messages import HumanMessage
 import json
-
-
-class AgentState(TypedDict):
-    messages: list
-    plan: Optional[str]
-    research_data: Dict[str, Any]
-    final_report: Optional[str]
-    sources: list
 
 
 class DeepAgentEnricher:

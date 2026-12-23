@@ -19,20 +19,50 @@ interface SettingsModalProps {
   onClose: () => void;
 }
 
+type APIKeyUpdates = {
+  tavily_api_key?: string;
+  anthropic_api_key?: string;
+  openai_api_key?: string;
+  llm_model?: string;
+};
+
 export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
   const [status, setStatus] = useState<APIKeyStatus | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  
+  const [wasOpen, setWasOpen] = useState(isOpen);
+
   const [tavilyKey, setTavilyKey] = useState("");
   const [anthropicKey, setAnthropicKey] = useState("");
   const [openaiKey, setOpenaiKey] = useState("");
   const [llmModel, setLlmModel] = useState("claude-haiku-5-5");
 
-  useEffect(() => {
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen);
     if (isOpen) {
-      loadStatus();
+      setIsLoading(true);
     }
+  }
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    api
+      .getAPIKeyStatus()
+      .then((data) => {
+        if (cancelled) return;
+        setStatus(data);
+        setLlmModel(data.llm_model);
+      })
+      .catch((error) => {
+        console.error("Failed to load API key status:", error);
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [isOpen]);
 
   const loadStatus = async () => {
@@ -51,20 +81,20 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
   const handleSave = async () => {
     setIsSaving(true);
     try {
-      const updates: any = {};
+      const updates: APIKeyUpdates = {};
       if (tavilyKey) updates.tavily_api_key = tavilyKey;
       if (anthropicKey) updates.anthropic_api_key = anthropicKey;
       if (openaiKey) updates.openai_api_key = openaiKey;
       if (llmModel) updates.llm_model = llmModel;
 
       await api.updateAPIKeys(updates);
-      
+
       setTavilyKey("");
       setAnthropicKey("");
       setOpenaiKey("");
-      
+
       await loadStatus();
-      
+
       setTimeout(() => {
         onClose();
       }, 1000);
@@ -209,7 +239,7 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
 
 function StatusBadge({ configured }: { configured?: boolean }) {
   if (configured === undefined) return null;
-  
+
   return (
     <div
       className={cn(
