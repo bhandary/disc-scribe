@@ -19,7 +19,8 @@ Exit 0 means that property holds for the protocol in the working tree, and the b
 
 Run the check when a diff touches any of these:
 
-- `backend/app/api/routes/cds.py` — `upload_csv`, `_upsert_cd`, and any new `pg_insert(CD)` or `CD(...)` call
+- `backend/app/api/routes/cds.py` — the CSV upload route that delegates to `upload_csv`
+- `backend/app/services/csv_import.py` — `upload_csv`, `_upsert_cd`, and any new `pg_insert(CD)` or `CD(...)` call
 - `backend/alembic/versions/001_initial_schema.py` and `002_user_accounts.py` — `upgrade`, index `uq_artist_album_lowercase` (001 creates the old global index; 002 replaces it with `(user_id, LOWER(artist), LOWER(album_name))`)
 - `backend/app/core/database.py` — `AsyncSessionLocal`, `get_db`
 - `frontend/components/csv-upload-modal.tsx` — the line "Duplicates will be updated automatically."
@@ -104,7 +105,7 @@ Product files at that commit are what this model was read against. Move the sync
 
 | What the model uses | Where |
 | --- | --- |
-| Strip `artist` and `album_name`, sort by the lowercased pair, one upsert per valid row, per-row `except`, one `await db.commit()` | `upload_csv` in `backend/app/api/routes/cds.py` |
+| Strip `artist` and `album_name`, sort by the lowercased pair, one upsert per valid row, per-row `except`, one `await db.commit()` | `upload_csv` in `backend/app/services/csv_import.py` |
 | `pg_insert(CD).on_conflict_do_update` on `user_id`, `lower(artist)`, `lower(album_name)`; update `lyricist`, `genre`, `num_discs`, `updated_at` | `_upsert_cd` in the same file |
 | Rollback when that commit raises | `get_db` in `backend/app/core/database.py` |
 | Autoflush left at the library default (the old loop only) | `AsyncSessionLocal` in `backend/app/core/database.py` |

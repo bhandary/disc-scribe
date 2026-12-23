@@ -41,3 +41,22 @@ class CDSearchResponse(BaseModel):
     page: int
     limit: int
     needs_enrichment_count: int
+
+
+def to_cd_response(cd) -> CDResponse:
+    """Serialize one CD row, including whether enrichment is still missing."""
+    return CDResponse(
+        id=cd.id,
+        artist=cd.artist,
+        album_name=cd.album_name,
+        lyricist=cd.lyricist,
+        genre=cd.genre,
+        num_discs=cd.num_discs,
+        cover_art_url=cd.cover_art_url,
+        release_year=cd.release_year,
+        ai_summary=cd.ai_summary,
+        ai_sources=cd.ai_sources,
+        created_at=cd.created_at,
+        updated_at=cd.updated_at,
+        needs_enrichment=cd.ai_summary is None,
+    )

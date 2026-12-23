@@ -11,6 +11,27 @@ from app.core.config import settings, mask_api_key, get_runtime_keys
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
 
+# Request field -> stored key name. Order is the order of `updated` in the response.
+_API_KEY_FIELDS = (
+    ("tavily_api_key", "TAVILY_API_KEY"),
+    ("anthropic_api_key", "ANTHROPIC_API_KEY"),
+    ("openai_api_key", "OPENAI_API_KEY"),
+    ("llm_model", "LLM_MODEL"),
+)
+
+
+async def _encrypt_and_upsert_setting(db: AsyncSession, fernet, key_name: str, plaintext: str) -> None:
+    """Encrypt one setting and insert or replace the stored ciphertext."""
+    encrypted = fernet.encrypt(plaintext.encode()).decode()
+    stmt = select(AppSetting).where(AppSetting.key_name == key_name)
+    result = await db.execute(stmt)
+    setting = result.scalar_one_or_none()
+
+    if setting:
+        setting.encrypted_value = encrypted
+    else:
+        db.add(AppSetting(key_name=key_name, encrypted_value=encrypted))
+
 
 @router.get("/status", response_model=APIKeyStatus)
 async def get_api_key_status(
@@ -44,62 +65,12 @@ async def update_api_keys(
     
     fernet = settings.get_fernet()
     updated_keys = []
-    
-    # Update Tavily key
-    if key_update.tavily_api_key:
-        encrypted = fernet.encrypt(key_update.tavily_api_key.encode()).decode()
-        stmt = select(AppSetting).where(AppSetting.key_name == "TAVILY_API_KEY")
-        result = await db.execute(stmt)
-        setting = result.scalar_one_or_none()
-        
-        if setting:
-            setting.encrypted_value = encrypted
-        else:
-            setting = AppSetting(key_name="TAVILY_API_KEY", encrypted_value=encrypted)
-            db.add(setting)
-        updated_keys.append("TAVILY_API_KEY")
-    
-    # Update Anthropic key
-    if key_update.anthropic_api_key:
-        encrypted = fernet.encrypt(key_update.anthropic_api_key.encode()).decode()
-        stmt = select(AppSetting).where(AppSetting.key_name == "ANTHROPIC_API_KEY")
-        result = await db.execute(stmt)
-        setting = result.scalar_one_or_none()
-        
-        if setting:
-            setting.encrypted_value = encrypted
-        else:
-            setting = AppSetting(key_name="ANTHROPIC_API_KEY", encrypted_value=encrypted)
-            db.add(setting)
-        updated_keys.append("ANTHROPIC_API_KEY")
-    
-    # Update OpenAI key
-    if key_update.openai_api_key:
-        encrypted = fernet.encrypt(key_update.openai_api_key.encode()).decode()
-        stmt = select(AppSetting).where(AppSetting.key_name == "OPENAI_API_KEY")
-        result = await db.execute(stmt)
-        setting = result.scalar_one_or_none()
-        
-        if setting:
-            setting.encrypted_value = encrypted
-        else:
-            setting = AppSetting(key_name="OPENAI_API_KEY", encrypted_value=encrypted)
-            db.add(setting)
-        updated_keys.append("OPENAI_API_KEY")
-    
-    # Update LLM model
-    if key_update.llm_model:
-        encrypted = fernet.encrypt(key_update.llm_model.encode()).decode()
-        stmt = select(AppSetting).where(AppSetting.key_name == "LLM_MODEL")
-        result = await db.execute(stmt)
-        setting = result.scalar_one_or_none()
-        
-        if setting:
-            setting.encrypted_value = encrypted
-        else:
-            setting = AppSetting(key_name="LLM_MODEL", encrypted_value=encrypted)
-            db.add(setting)
-        updated_keys.append("LLM_MODEL")
+
+    for field, key_name in _API_KEY_FIELDS:
+        value = getattr(key_update, field)
+        if value:
+            await _encrypt_and_upsert_setting(db, fernet, key_name, value)
+            updated_keys.append(key_name)
     
     await db.commit()
     

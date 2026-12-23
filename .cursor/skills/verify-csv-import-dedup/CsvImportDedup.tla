@@ -11,7 +11,7 @@
 (* and dropping every other album in that file.                            *)
 (*                                                                          *)
 (* One importer is one request in upload_csv                               *)
-(* (backend/app/api/routes/cds.py): one AsyncSession from get_db            *)
+(* (backend/app/services/csv_import.py): one AsyncSession from get_db       *)
 (* (backend/app/core/database.py).                                          *)
 (*                                                                          *)
 (* Upsert = TRUE is the code now. upload_csv strips album_name the same    *)
