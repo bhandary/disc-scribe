@@ -11,6 +11,20 @@ const newsreader = Newsreader({
 export const metadata: Metadata = {
   title: "Liner Notes | Agentic CD Collection Manager",
   description: "Catalog, search, and enrich your physical Music CD collection with AI-powered insights",
+  icons: {
+    apple: [
+      {
+        url: "/apple-touch-icon.png",
+        sizes: "180x180",
+        type: "image/png",
+      },
+    ],
+  },
+  appleWebApp: {
+    capable: true,
+    title: "Liner Notes",
+    statusBarStyle: "default",
+  },
 };
 
 export default function RootLayout({
