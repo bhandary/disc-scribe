@@ -1,38 +1,13 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useEffect } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Disc3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { getToken } from "@/lib/session";
 
-function subscribeToSearch() {
-  return () => {};
-}
-
-function getSignInError() {
-  return new URLSearchParams(window.location.search).get("error")
-    ? "Google sign-in did not finish. Try again."
-    : "";
-}
-
-function getServerSignInError() {
-  return "";
-}
-
-export default function LoginPage() {
-  const router = useRouter();
-  const error = useSyncExternalStore(
-    subscribeToSearch,
-    getSignInError,
-    getServerSignInError,
-  );
-
-  useEffect(() => {
-    if (getToken()) router.replace("/");
-  }, [router]);
-
+function LoginScreen({ error }: { error?: string }) {
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="w-full max-w-md space-y-6 rounded-lg border border-white/10 glass p-8 text-center">
@@ -49,5 +24,27 @@ export default function LoginPage() {
         </Button>
       </div>
     </div>
+  );
+}
+
+function LoginForm() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const error = searchParams.get("error")
+    ? "Google sign-in did not finish. Try again."
+    : "";
+
+  useEffect(() => {
+    if (getToken()) router.replace("/");
+  }, [router]);
+
+  return <LoginScreen error={error} />;
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<LoginScreen />}>
+      <LoginForm />
+    </Suspense>
   );
 }

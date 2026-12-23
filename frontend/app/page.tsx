@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Upload, Settings, Disc3, Loader2 } from "lucide-react";
 import { CDJewelCase } from "@/components/cd-jewel-case";
@@ -66,20 +66,7 @@ export default function Home() {
   const [searchFilter, setSearchFilter] = useState<SearchFilter>("all");
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
-
-  const loadCDs = useCallback(async () => {
-    try {
-      const response = await api.searchCDs(
-        buildSearchParams(searchQuery, searchFilter, page),
-      );
-      setCDs(response.cds);
-      setTotal(response.total);
-    } catch (error) {
-      console.error("Failed to load CDs:", error);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [searchQuery, searchFilter, page]);
+  const [reloadToken, setReloadToken] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -118,7 +105,7 @@ export default function Home() {
     return () => {
       cancelled = true;
     };
-  }, [searchQuery, searchFilter, page, authReady]);
+  }, [searchQuery, searchFilter, page, authReady, reloadToken]);
 
   const signOut = () => {
     clearSession();
@@ -139,7 +126,7 @@ export default function Home() {
 
   const handleUploadComplete = () => {
     setIsLoading(true);
-    loadCDs();
+    setReloadToken((token) => token + 1);
   };
 
   if (!authReady || !account) {

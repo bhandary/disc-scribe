@@ -112,6 +112,8 @@ export function DigitalBookletDrawer({ cd, isOpen, onClose }: DigitalBookletDraw
   }
 
   const streamAbort = useRef<AbortController | null>(null);
+  const cdId = cd?.id ?? null;
+  const cdHasSummary = Boolean(cd?.ai_summary);
 
   const startEnrichment = (cdId: string) => {
     streamAbort.current?.abort();
@@ -139,7 +141,7 @@ export function DigitalBookletDrawer({ cd, isOpen, onClose }: DigitalBookletDraw
   };
 
   useEffect(() => {
-    if (!cd || !isOpen || cd.ai_summary) {
+    if (!cdId || !isOpen || cdHasSummary) {
       return () => streamAbort.current?.abort();
     }
 
@@ -148,7 +150,7 @@ export function DigitalBookletDrawer({ cd, isOpen, onClose }: DigitalBookletDraw
     streamAbort.current = controller;
 
     api.streamEnrichment(
-      cd.id,
+      cdId,
       (event, data) => applyEnrichmentEvent(event, data, setEnrichmentState),
       controller.signal,
     ).catch((error: Error) => {
@@ -161,7 +163,7 @@ export function DigitalBookletDrawer({ cd, isOpen, onClose }: DigitalBookletDraw
     });
 
     return () => streamAbort.current?.abort();
-  }, [cd, isOpen]);
+  }, [cdId, isOpen, cdHasSummary]);
 
   if (!cd) return null;
 
